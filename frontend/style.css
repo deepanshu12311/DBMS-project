@@ -888,6 +888,10 @@ select:focus-visible {
     min-height: 42px;
 }
 
+.report-form-actions {
+    gap: 10px;
+}
+
 
 /* =========================
    TABLES
@@ -923,6 +927,72 @@ select:focus-visible {
 
     background: var(--surface);
     color: var(--text);
+}
+
+.student-picker {
+    position: relative;
+}
+
+.student-picker input[type="search"] {
+    width: 100%;
+}
+
+.student-picker-results {
+    position: absolute;
+    z-index: 10;
+    display: none;
+    width: 100%;
+    max-height: 235px;
+    overflow-y: auto;
+    margin-top: 5px;
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    box-shadow: 0 10px 24px rgba(12, 59, 46, 0.14);
+}
+
+.student-picker-results.show {
+    display: block;
+}
+
+.student-picker-option {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    gap: 3px;
+    padding: 10px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+}
+
+.student-picker-option:hover,
+.student-picker-option:focus-visible {
+    background: var(--background);
+}
+
+.student-picker-option strong {
+    font-size: 13px;
+}
+
+.student-picker-option span,
+.student-picker-empty,
+.student-picker-selection {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.student-picker-empty {
+    margin: 0;
+    padding: 10px;
+}
+
+.student-picker-selection {
+    min-height: 18px;
+    margin: 6px 0 0;
 }
 
 .attendance-roster-controls {
