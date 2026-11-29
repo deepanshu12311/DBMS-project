@@ -157,6 +157,47 @@ function searchMatch(record, query) {
 }
 
 
+function sameDepartment(left, right) {
+    return String(left || "").trim().toLowerCase()
+        === String(right || "").trim().toLowerCase();
+}
+
+
+function isDepartmentTeacher() {
+    return currentUser?.role === "teacher";
+}
+
+
+function studentInTeacherDepartment(student) {
+    if (!isDepartmentTeacher()) {
+        return true;
+    }
+
+    return Boolean(student)
+        && sameDepartment(student.department, currentUser.department);
+}
+
+
+function gradeStudents() {
+    if (!isDepartmentTeacher()) {
+        return students;
+    }
+
+    return students.filter(studentInTeacherDepartment);
+}
+
+
+function reportInTeacherDepartment(report) {
+    if (!isDepartmentTeacher()) {
+        return true;
+    }
+
+    const student = students.find(item => item.id === report.studentId);
+
+    return studentInTeacherDepartment(student);
+}
+
+
 /* =====================================
    DEMO USERS
 ===================================== */
@@ -285,6 +326,7 @@ let reports = load("campuscore_reports", [
 
 let attendance = load("campuscore_attendance", []);
 const attendanceRosterDraft = new Map();
+let editingReportId = null;
 
 
 let currentUser = load("campuscore_currentUser", null);
@@ -770,7 +812,6 @@ applyTheme();
 function updateStudentDropdowns() {
 
     const dropdownIds = [
-        "reportStudent",
         "attendanceStudent"
     ];
 
@@ -804,6 +845,148 @@ function updateStudentDropdowns() {
     });
 
 }
+
+
+/* =====================================
+   GRADE STUDENT PICKER
+===================================== */
+
+function renderGradeStudentResults() {
+
+    const search = $("#reportStudentSearch");
+    const results = $("#reportStudentResults");
+
+    if (!search || !results) {
+        return;
+    }
+
+    const query = search.value.trim().toLowerCase();
+
+    if (!query) {
+        results.innerHTML = "";
+        results.classList.remove("show");
+        return;
+    }
+
+    const matches = gradeStudents().filter(student => {
+        return searchMatch({
+            id: student.id,
+            name: student.name,
+            department: student.department,
+            year: student.year
+        }, query);
+    }).slice(0, 8);
+
+    if (!matches.length) {
+        results.innerHTML = `
+            <p class="student-picker-empty">No matching students found.</p>
+        `;
+        results.classList.add("show");
+        return;
+    }
+
+    results.innerHTML = matches.map(student => `
+        <button
+            class="student-picker-option"
+            type="button"
+            role="option"
+            data-report-student-id="${safe(student.id)}"
+        >
+            <strong>${safe(student.id)} - ${safe(student.name)}</strong>
+            <span>${safe(student.department)} - ${safe(student.year)}</span>
+        </button>
+    `).join("");
+
+    results.classList.add("show");
+
+}
+
+
+function clearGradeStudentSelection() {
+
+    $("#reportStudent").value = "";
+    $("#reportStudentSelection").textContent = isDepartmentTeacher()
+        ? `Search students in ${currentUser.department || "your department"}.`
+        : "Search and select a student before adding a grade.";
+
+}
+
+
+function resetReportForm() {
+
+    editingReportId = null;
+    $("#reportForm").reset();
+    $("#reportStudentResults").innerHTML = "";
+    $("#reportStudentResults").classList.remove("show");
+    clearGradeStudentSelection();
+    $("#reportFormTitle").textContent = "Add Grade Record";
+    $("#reportSubmitButton").textContent = "Add Grade";
+    $("#cancelReportEdit").classList.add("hidden");
+
+}
+
+
+function startReportEdit(report) {
+
+    const student = students.find(item => item.id === report.studentId);
+
+    if (!student) {
+        showToast("This student record is no longer available.", "error");
+        return;
+    }
+
+    if (!studentInTeacherDepartment(student)) {
+        showToast("You can only edit grades for students in your department.", "error");
+        return;
+    }
+
+    editingReportId = report.id;
+    $("#reportStudent").value = student.id;
+    $("#reportStudentSearch").value = `${student.id} - ${student.name}`;
+    $("#reportStudentSelection").textContent = `Selected: ${student.name} (${student.id})`;
+    $("#reportSubject").value = report.subject;
+    $("#reportMarks").value = report.marks;
+    $("#reportFormTitle").textContent = "Edit Grade Record";
+    $("#reportSubmitButton").textContent = "Update Grade";
+    $("#cancelReportEdit").classList.remove("hidden");
+    $("#addReportSection").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("#reportMarks").focus();
+
+}
+
+
+$("#reportStudentSearch").addEventListener("input", function () {
+
+    clearGradeStudentSelection();
+    renderGradeStudentResults();
+
+});
+
+
+$("#reportStudentResults").addEventListener("click", function (event) {
+
+    const option = event.target.closest("[data-report-student-id]");
+
+    if (!option) {
+        return;
+    }
+
+    const student = students.find(item =>
+        item.id === option.dataset.reportStudentId
+    );
+
+    if (!student) {
+        return;
+    }
+
+    $("#reportStudent").value = student.id;
+    $("#reportStudentSearch").value = `${student.id} - ${student.name}`;
+    $("#reportStudentSelection").textContent =
+        `Selected: ${student.name} (${student.id})`;
+    $("#reportStudentResults").innerHTML = "";
+    $("#reportStudentResults").classList.remove("show");
+
+});
 
 
 /* =====================================
@@ -870,8 +1053,11 @@ function renderDashboard() {
         counts[year] = (counts[year] || 0) + 1;
         return counts;
     }, {});
-    const average = reports.length
-        ? reports.reduce((sum, report) => sum + Number(report.marks || 0), 0) / reports.length
+    const visibleReports = isDepartmentTeacher()
+        ? reports.filter(reportInTeacherDepartment)
+        : reports;
+    const average = visibleReports.length
+        ? visibleReports.reduce((sum, report) => sum + Number(report.marks || 0), 0) / visibleReports.length
         : 0;
     const presentCount = attendance.filter(record => String(record.status).toLowerCase() === "present").length;
     const attendancePercent = attendance.length ? (presentCount / attendance.length) * 100 : 0;
@@ -1405,11 +1591,27 @@ function renderReports() {
 
     updateStudentDropdowns();
 
+    const intro = $("#reportsIntro");
+
+    if (intro) {
+        intro.textContent = isDepartmentTeacher()
+            ? `Grades for ${currentUser.department || "your department"} students only.`
+            : "Record and review student academic performance.";
+    }
+
+    if (!$("#reportStudent").value) {
+        clearGradeStudentSelection();
+    }
+
 
     const query = $("#reportSearch").value.trim().toLowerCase();
 
 
     let filtered = reports.filter(report => {
+
+        if (!reportInTeacherDepartment(report)) {
+            return false;
+        }
 
         const student = students.find(
             item => item.id === report.studentId
@@ -1478,6 +1680,12 @@ function renderReports() {
                         ? `
                             <button
                                 class="table-action"
+                                data-edit-report="${report.id}"
+                            >
+                                Edit
+                            </button>
+                            <button
+                                class="table-action"
                                 data-delete-report="${report.id}"
                             >
                                 Delete
@@ -1535,23 +1743,92 @@ $("#reportForm").addEventListener("submit", function (event) {
     }
 
 
-    reports.push({
-        id: Date.now(),
-        studentId,
-        subject,
-        marks
-    });
+    if (!subject) {
+
+        showToast("Please enter a subject.", "error");
+
+        return;
+    }
+
+
+    const selectedStudent = students.find(student => student.id === studentId);
+
+    if (!selectedStudent) {
+
+        showToast("Please select a valid student.", "error");
+
+        return;
+    }
+
+    if (!studentInTeacherDepartment(selectedStudent)) {
+
+        showToast("You can only grade students in your department.", "error");
+
+        return;
+    }
+
+    if (editingReportId !== null) {
+
+        const currentReport = reports.find(report =>
+            String(report.id) === String(editingReportId)
+        );
+
+        if (!currentReport || !reportInTeacherDepartment(currentReport)) {
+
+            showToast("You can only edit grades for students in your department.", "error");
+            resetReportForm();
+
+            return;
+        }
+
+    }
+
+
+    const existingIndex = reports.findIndex(report =>
+        String(report.id) === String(editingReportId)
+    );
+
+    if (editingReportId !== null && existingIndex === -1) {
+
+        showToast("That grade record could not be found.", "error");
+        resetReportForm();
+
+        return;
+    }
+
+
+    if (editingReportId !== null) {
+
+        reports[existingIndex] = {
+            ...reports[existingIndex],
+            studentId,
+            subject,
+            marks
+        };
+
+    } else {
+
+        reports.push({
+            id: Date.now(),
+            studentId,
+            subject,
+            marks
+        });
+
+    }
 
 
     save("campuscore_reports", reports);
 
 
-    $("#reportForm").reset();
+    const wasEditing = editingReportId !== null;
+
+    resetReportForm();
 
 
     renderAll();
 
-    showToast("Grade added successfully.");
+    showToast(wasEditing ? "Grade updated successfully." : "Grade added successfully.");
 
 });
 
@@ -1559,6 +1836,36 @@ $("#reportForm").addEventListener("submit", function (event) {
 /* DELETE GRADE */
 
 $("#reportsTable").addEventListener("click", function (event) {
+
+    const editButton = event.target.closest("[data-edit-report]");
+
+    if (editButton) {
+
+        if (currentUser.role === "student") {
+
+            showToast("You cannot edit grades.", "error");
+
+            return;
+        }
+
+        const report = reports.find(item =>
+            String(item.id) === String(editButton.dataset.editReport)
+        );
+
+        if (report && !reportInTeacherDepartment(report)) {
+
+            showToast("You can only edit grades for students in your department.", "error");
+
+            return;
+        }
+
+        if (report) {
+            startReportEdit(report);
+        }
+
+        return;
+    }
+
 
     const button = event.target.closest("[data-delete-report]");
 
@@ -1577,7 +1884,16 @@ $("#reportsTable").addEventListener("click", function (event) {
 
     const id = Number(button.dataset.deleteReport);
 
-    reports = reports.filter(report => report.id !== id);
+    const report = reports.find(item => item.id === id);
+
+    if (!report || !reportInTeacherDepartment(report)) {
+
+        showToast("You can only delete grades for students in your department.", "error");
+
+        return;
+    }
+
+    reports = reports.filter(item => item.id !== id);
 
 
     save("campuscore_reports", reports);
@@ -1588,6 +1904,9 @@ $("#reportsTable").addEventListener("click", function (event) {
     showToast("Grade record deleted.");
 
 });
+
+
+$("#cancelReportEdit").addEventListener("click", resetReportForm);
 
 
 /* REPORT SEARCH */

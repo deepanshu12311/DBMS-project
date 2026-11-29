@@ -7,7 +7,7 @@
 
     <title>CampusCore | Student Management System</title>
 
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=7">
 </head>
 
 <body>
@@ -668,7 +668,7 @@
                         <div>
                             <h2>Reports & Grades</h2>
 
-                            <p>
+                            <p id="reportsIntro">
                                 Record and review student academic performance.
                             </p>
                         </div>
@@ -678,15 +678,38 @@
 
                     <div id="addReportSection" class="panel">
 
-                        <h3>Add Grade Record</h3>
+                        <h3 id="reportFormTitle">Add Grade Record</h3>
 
                         <form id="reportForm" class="form-grid">
 
                             <div class="form-group">
 
-                                <label for="reportStudent">Student</label>
+                                <label for="reportStudentSearch">Student</label>
 
-                                <select id="reportStudent" required></select>
+                                <div class="student-picker">
+
+                                    <input
+                                        id="reportStudentSearch"
+                                        type="search"
+                                        placeholder="Search by ID, name, department, or year"
+                                        autocomplete="off"
+                                        aria-describedby="reportStudentSelection"
+                                    >
+
+                                    <input id="reportStudent" type="hidden" required>
+
+                                    <div
+                                        id="reportStudentResults"
+                                        class="student-picker-results"
+                                        role="listbox"
+                                        aria-label="Matching students"
+                                    ></div>
+
+                                    <p id="reportStudentSelection" class="student-picker-selection" aria-live="polite">
+                                        Search and select a student before adding a grade.
+                                    </p>
+
+                                </div>
 
                             </div>
 
@@ -718,10 +741,14 @@
 
                             </div>
 
-                            <div class="form-submit">
+                            <div class="form-submit report-form-actions">
 
-                                <button class="primary-btn" type="submit">
+                                <button id="reportSubmitButton" class="primary-btn" type="submit">
                                     Add Grade
+                                </button>
+
+                                <button id="cancelReportEdit" class="secondary-btn hidden" type="button">
+                                    Cancel
                                 </button>
 
                             </div>
@@ -1224,7 +1251,7 @@
 
 
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <script src="script.js?v=7"></script>
+    <script src="script.js?v=8"></script>
 
 </body>
 

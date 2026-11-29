@@ -5,6 +5,8 @@ from pathlib import Path
 import json
 import sqlite3
 from urllib.parse import urlparse
+import os
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
@@ -111,8 +113,13 @@ class Handler(SimpleHTTPRequestHandler):
         except (ValueError, KeyError, sqlite3.Error) as error:
             self.send_json(400, {"error": str(error)})
 
-
 if __name__ == "__main__":
-    init_db()
-    print("CampusCore running at http://localhost:8000")
-    ThreadingHTTPServer(("127.0.0.1", 8000), Handler).serve_forever()
+    host = "0.0.0.0"
+    port = int(os.environ.get("PORT", 8000))
+    server = ThreadingHTTPServer((host, port), Handler)  # or HTTPServer / your handler class name
+    print(f"Serving CampusCore on http://{host}:{port}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down server...")
+        server.server_close()
